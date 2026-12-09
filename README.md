@@ -12,7 +12,8 @@ The Quest only takes the mouse when the cursor reaches the edge of the Windows s
 
 - Mouse movement is still delivered to games, so pushing against the limit keeps turning the camera (tested on cloud gaming in Chrome).
 - It uses a low-level mouse hook plus `ClipCursor`, so the limit holds even when you flick the mouse hard.
-- It locks to whichever monitor the cursor is on when you lock it.
+- It locks to whichever monitor the cursor is on when you lock it, and adjusts itself if that monitor's resolution changes (e.g. a game going fullscreen).
+- If a game confines the cursor to its own window inside the box, that stricter limit is left alone.
 
 ## Download & use
 
@@ -54,6 +55,10 @@ If the cursor still escapes, raise the margin. If the box feels too small, lower
 ## Português
 
 Impede o rato do PC de sair do ecrã do Windows para o Horizon OS quando usas o Mixed Reality Link / Virtual Display no Quest 3/3S. Abre o `.exe` (ou o `QuestCursorLock.bat`), e o rato fica preso numa caixa 100 px mais pequena que o ecrã. **Ctrl+Shift+Alt+L** liga e desliga; para sair, clica com o botão direito no ícone da barra de tarefas → Exit.
+
+## Releases
+
+Releases are automatic: every push to `main` that changes `src/` builds the exe and publishes the next version (patch bump, e.g. `v1.0.0` → `v1.0.1`). Put `[minor]` or `[major]` in the commit message for a bigger bump, or `[skip release]` to skip it. You can also run the **Build** workflow by hand (Actions → Build → Run workflow) and pick the bump, or push a `v*` tag yourself.
 
 ## License
 

@@ -6,22 +6,99 @@ on:
     tags: ['v*']
   pull_request:
   workflow_dispatch:
+    inputs:
+      bump:
+        description: Version bump for the release
+        type: choice
+        options: [patch, minor, major]
+        default: patch
 
 permissions:
   contents: write
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: false
 
 jobs:
   build:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      # Decide whether this run publishes a release, and under which tag.
+      #  - pushing a v* tag yourself: releases that tag
+      #  - push to main / manual run: bumps the latest v* tag (patch by default,
+      #    "[minor]" or "[major]" in the commit message, or the manual input)
+      #    and releases automatically, but only if src/ or the workflow changed
+      #    since the last release. "[skip release]" in the commit message skips it.
+      - name: Work out release version
+        id: version
+        shell: pwsh
+        env:
+          COMMIT_MSG: ${{ github.event.head_commit.message }}
+          BUMP_INPUT: ${{ inputs.bump }}
+        run: |
+          if ("${{ github.ref }}".StartsWith('refs/tags/v')) {
+            "tag=${{ github.ref_name }}" >> $env:GITHUB_OUTPUT
+            "release=true" >> $env:GITHUB_OUTPUT
+            exit 0
+          }
+          if ("${{ github.ref }}" -ne 'refs/heads/main' -or "${{ github.event_name }}" -eq 'pull_request') {
+            "release=false" >> $env:GITHUB_OUTPUT; exit 0
+          }
+          if ($env:COMMIT_MSG -match '\[skip release\]') {
+            Write-Host 'Commit asks to skip the release.'
+            "release=false" >> $env:GITHUB_OUTPUT; exit 0
+          }
+
+          $last = git tag --list 'v*' --sort=-v:refname | Select-Object -First 1
+          if (-not $last) {
+            $next = 'v1.0.0'
+          } else {
+            if ("${{ github.event_name }}" -eq 'push') {
+              $changed = git diff --name-only "$last" HEAD -- src .github/workflows/build.yml
+              if (-not $changed) {
+                Write-Host "Nothing in src/ changed since $last; no release."
+                "release=false" >> $env:GITHUB_OUTPUT; exit 0
+              }
+            }
+            $v = [version]($last.TrimStart('v'))
+            $bump = if ($env:BUMP_INPUT) { $env:BUMP_INPUT }
+                    elseif ($env:COMMIT_MSG -match '\[major\]') { 'major' }
+                    elseif ($env:COMMIT_MSG -match '\[minor\]') { 'minor' }
+                    else { 'patch' }
+            $next = switch ($bump) {
+              'major' { "v$($v.Major + 1).0.0" }
+              'minor' { "v$($v.Major).$($v.Minor + 1).0" }
+              default { "v$($v.Major).$($v.Minor).$($v.Build + 1)" }
+            }
+          }
+          Write-Host "Releasing $next"
+          "tag=$next" >> $env:GITHUB_OUTPUT
+          "release=true" >> $env:GITHUB_OUTPUT
 
       - name: Compile QuestCursorLock.exe (.NET Framework csc, no extra dependencies)
         shell: pwsh
         run: |
+          # Stamp the version into the exe (Properties > Details); 0.0.0 for non-release builds.
+          $ver = ([regex]'^\d+(\.\d+){0,2}').Match('${{ steps.version.outputs.tag }}'.TrimStart('v')).Value
+          if (-not $ver) { $ver = '0' }
+          while ($ver.Split('.').Count -lt 3) { $ver += '.0' }
+          @"
+          [assembly: System.Reflection.AssemblyTitle("Quest Cursor Lock")]
+          [assembly: System.Reflection.AssemblyProduct("Quest Cursor Lock")]
+          [assembly: System.Reflection.AssemblyDescription("Keeps the mouse on the Windows desktop with Quest Mixed Reality Link")]
+          [assembly: System.Reflection.AssemblyCopyright("MIT License")]
+          [assembly: System.Reflection.AssemblyVersion("$ver.0")]
+          [assembly: System.Reflection.AssemblyFileVersion("$ver.0")]
+          [assembly: System.Reflection.AssemblyInformationalVersion("$ver")]
+          "@ | Out-File -Encoding utf8 AssemblyInfo.cs
           $csc = "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe"
           & $csc /nologo /target:winexe /optimize+ /out:QuestCursorLock.exe `
-            /r:System.Windows.Forms.dll /r:System.Drawing.dll src\QuestCursorLock.cs
+            /r:System.Windows.Forms.dll /r:System.Drawing.dll src\QuestCursorLock.cs AssemblyInfo.cs
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           (Get-FileHash QuestCursorLock.exe -Algorithm SHA256).Hash | Out-File -Encoding ascii QuestCursorLock.exe.sha256
 
@@ -33,9 +110,11 @@ jobs:
             QuestCursorLock.exe.sha256
 
       - name: Publish release
-        if: startsWith(github.ref, 'refs/tags/v')
+        if: steps.version.outputs.release == 'true'
         uses: softprops/action-gh-release@v2
         with:
+          tag_name: ${{ steps.version.outputs.tag }}
+          target_commitish: ${{ github.sha }}
           files: |
             QuestCursorLock.exe
             QuestCursorLock.exe.sha256
