@@ -58,7 +58,7 @@ Impede o rato do PC de sair do ecrã do Windows para o Horizon OS quando usas o 
 
 ## Releases
 
-Releases are automatic: every push to `main` that changes `src/` builds the exe and publishes the next version (patch bump, e.g. `v1.0.0` → `v1.0.1`). Put `[minor]` or `[major]` in the commit message for a bigger bump, or `[skip release]` to skip it. You can also run the **Build** workflow by hand (Actions → Build → Run workflow) and pick the bump, or push a `v*` tag yourself.
+Releases are automatic: every push to `main` that changes `src/` builds the exe and publishes the next version (patch bump, e.g. `v1.0.0` → `v1.0.1`). Put `[minor]` or `[major]` in the commit's first line (the PR title, when squash-merging) for a bigger bump, or `[skip release]` to skip it. You can also run the **Build** workflow by hand (Actions → Build → Run workflow) and pick the bump, or push a `v*` tag yourself.
 
 ## License
 
