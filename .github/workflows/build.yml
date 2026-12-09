@@ -33,7 +33,7 @@ jobs:
       #  - push to main / manual run: bumps the latest v* tag (patch by default,
       #    "[minor]" or "[major]" in the commit subject, or the manual input)
       #    and releases automatically, but only if src/ or the workflow changed
-      #    since the last release. "[skip release]" in the commit subject skips it.
+      #    since the last release (src/, assets/ or this workflow). "[skip release]" in the commit subject skips it.
       - name: Work out release version
         id: version
         shell: pwsh
@@ -62,7 +62,7 @@ jobs:
             $next = 'v1.0.0'
           } else {
             if ("${{ github.event_name }}" -eq 'push') {
-              $changed = git diff --name-only "$last" HEAD -- src .github/workflows/build.yml
+              $changed = git diff --name-only "$last" HEAD -- src assets .github/workflows/build.yml
               if (-not $changed) {
                 Write-Host "Nothing in src/ changed since $last; no release."
                 "release=false" >> $env:GITHUB_OUTPUT; exit 0
@@ -101,7 +101,8 @@ jobs:
           "@ | Out-File -Encoding utf8 AssemblyInfo.cs
           $csc = "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe"
           & $csc /nologo /target:winexe /optimize+ /out:QuestCursorLock.exe `
-            /r:System.Windows.Forms.dll /r:System.Drawing.dll src\QuestCursorLock.cs AssemblyInfo.cs
+            /r:System.Windows.Forms.dll /r:System.Drawing.dll /win32icon:assets\icon.ico `
+            src\QuestCursorLock.cs AssemblyInfo.cs
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           (Get-FileHash QuestCursorLock.exe -Algorithm SHA256).Hash | Out-File -Encoding ascii QuestCursorLock.exe.sha256
 
