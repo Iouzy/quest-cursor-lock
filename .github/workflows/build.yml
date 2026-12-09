@@ -31,9 +31,9 @@ jobs:
       # Decide whether this run publishes a release, and under which tag.
       #  - pushing a v* tag yourself: releases that tag
       #  - push to main / manual run: bumps the latest v* tag (patch by default,
-      #    "[minor]" or "[major]" in the commit message, or the manual input)
+      #    "[minor]" or "[major]" in the commit subject, or the manual input)
       #    and releases automatically, but only if src/ or the workflow changed
-      #    since the last release. "[skip release]" in the commit message skips it.
+      #    since the last release. "[skip release]" in the commit subject skips it.
       - name: Work out release version
         id: version
         shell: pwsh
@@ -41,6 +41,9 @@ jobs:
           COMMIT_MSG: ${{ github.event.head_commit.message }}
           BUMP_INPUT: ${{ inputs.bump }}
         run: |
+          # Only the commit subject (first line) counts, so a message body that merely
+          # mentions the markers doesn't trigger them.
+          $env:COMMIT_MSG = ("$env:COMMIT_MSG" -split "`n")[0]
           if ("${{ github.ref }}".StartsWith('refs/tags/v')) {
             "tag=${{ github.ref_name }}" >> $env:GITHUB_OUTPUT
             "release=true" >> $env:GITHUB_OUTPUT
