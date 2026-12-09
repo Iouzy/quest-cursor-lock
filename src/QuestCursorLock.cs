@@ -7,6 +7,7 @@ using System.Drawing;
 using System.Runtime.InteropServices;
 using System.Threading;
 using System.Windows.Forms;
+using Microsoft.Win32;
 
 namespace QuestCursorLock {
 
@@ -24,10 +25,12 @@ namespace QuestCursorLock {
         [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
         [DllImport("user32.dll")] public static extern bool GetCursorPos(out POINT p);
         [DllImport("user32.dll")] public static extern bool ClipCursor(ref RECT r);
+        [DllImport("user32.dll")] public static extern bool GetClipCursor(out RECT r);
         [DllImport("user32.dll", EntryPoint = "ClipCursor")] public static extern bool ClipCursorNull(IntPtr r);
         [DllImport("user32.dll")] public static extern bool RegisterHotKey(IntPtr hWnd, int id, uint mods, uint vk);
         [DllImport("user32.dll")] public static extern bool UnregisterHotKey(IntPtr hWnd, int id);
         [DllImport("user32.dll")] public static extern bool SetProcessDPIAware();
+        [DllImport("user32.dll")] public static extern bool SetProcessDpiAwarenessContext(IntPtr value);
         [DllImport("kernel32.dll")] public static extern IntPtr GetModuleHandle(string name);
     }
 
@@ -50,6 +53,7 @@ namespace QuestCursorLock {
         static IntPtr hook = IntPtr.Zero;
         static volatile bool locked = false;
         static RECT box;
+        static Rectangle lockedScreen;     // bounds of the monitor we locked to
 
         readonly int margin;
         readonly NotifyIcon tray;
@@ -68,7 +72,7 @@ namespace QuestCursorLock {
             // Windows drops ClipCursor whenever focus changes; re-apply it as a second layer.
             reclipTimer = new System.Windows.Forms.Timer();
             reclipTimer.Interval = 10;
-            reclipTimer.Tick += delegate { if (locked) Native.ClipCursor(ref box); };
+            reclipTimer.Tick += delegate { Reclip(); };
             reclipTimer.Start();
 
             hotkeyWindow = new HotkeyWindow();
@@ -86,6 +90,9 @@ namespace QuestCursorLock {
             tray.DoubleClick += delegate { Toggle(); };
             tray.Visible = true;
 
+            // Games often change resolution when they go fullscreen; rebuild the box when that happens.
+            SystemEvents.DisplaySettingsChanged += OnDisplaySettingsChanged;
+
             if (lockOnStart) Lock(); else Unlock();
 
             string hk = hotkeyOk ? "Ctrl+Shift+Alt+L or double-click the tray icon to toggle."
@@ -97,13 +104,36 @@ namespace QuestCursorLock {
 
         void Lock() {
             POINT p; Native.GetCursorPos(out p);
-            Rectangle s = Screen.FromPoint(new Point(p.X, p.Y)).Bounds;
+            LockTo(Screen.FromPoint(new Point(p.X, p.Y)).Bounds);
+        }
+
+        void LockTo(Rectangle s) {
+            lockedScreen = s;
             int m = Math.Min(margin, Math.Min(s.Width, s.Height) / 4);   // never make the box absurdly small
             box.Left = s.Left + m; box.Top = s.Top + m;
             box.Right = s.Right - m; box.Bottom = s.Bottom - m;
             locked = true;
             Native.ClipCursor(ref box);
             UpdateUi();
+        }
+
+        // Re-apply the clip, unless the current one (e.g. a game confining the cursor to its
+        // own window) already sits inside our box - overriding it would let the cursor wander.
+        static void Reclip() {
+            if (!locked) return;
+            RECT c;
+            if (Native.GetClipCursor(out c) && c.Left >= box.Left && c.Top >= box.Top &&
+                c.Right <= box.Right && c.Bottom <= box.Bottom) return;
+            Native.ClipCursor(ref box);
+        }
+
+        void OnDisplaySettingsChanged(object sender, EventArgs e) {
+            if (!locked) return;
+            // Find the same monitor again (its size may have changed) by its top-left corner.
+            Screen target = Screen.PrimaryScreen;
+            foreach (Screen sc in Screen.AllScreens)
+                if (sc.Bounds.Contains(lockedScreen.Location)) { target = sc; break; }
+            LockTo(target.Bounds);
         }
 
         void Unlock() {
@@ -132,6 +162,7 @@ namespace QuestCursorLock {
         }
 
         protected override void ExitThreadCore() {
+            SystemEvents.DisplaySettingsChanged -= OnDisplaySettingsChanged;
             locked = false;
             Native.ClipCursorNull(IntPtr.Zero);
             if (hotkeyOk) Native.UnregisterHotKey(hotkeyWindow.Handle, 1);
@@ -148,7 +179,10 @@ namespace QuestCursorLock {
             int margin = 100; bool lockOnStart = true;
             for (int i = 0; i < args.Length; i++) {
                 string a = args[i].ToLowerInvariant();
-                if ((a == "--margin" || a == "-margin") && i + 1 < args.Length) int.TryParse(args[++i], out margin);
+                int parsed;
+                if ((a == "--margin" || a == "-margin") && i + 1 < args.Length) {
+                    if (int.TryParse(args[++i], out parsed) && parsed >= 0) margin = parsed;   // ignore junk, keep 100
+                }
                 else if (a == "--no-lock-on-start") lockOnStart = false;
             }
             try { Run(margin, lockOnStart); }
@@ -156,13 +190,19 @@ namespace QuestCursorLock {
         }
 
         public static void Run(int margin, bool lockOnStart) {
+            if (margin < 0) margin = 0;
             bool firstInstance;
             using (Mutex mutex = new Mutex(true, "QuestCursorLock_SingleInstance", out firstInstance)) {
                 if (!firstInstance) {
                     MessageBox.Show("Quest Cursor Lock is already running (check the tray icon).", "Quest Cursor Lock");
                     return;
                 }
-                Native.SetProcessDPIAware();
+                // Per-monitor DPI awareness, so screen bounds and hook coordinates are both in real
+                // pixels even with monitors at different scaling. Falls back on older Windows.
+                bool dpiSet = false;
+                try { dpiSet = Native.SetProcessDpiAwarenessContext(new IntPtr(-4) /* PER_MONITOR_AWARE_V2 */); }
+                catch (EntryPointNotFoundException) { }
+                if (!dpiSet) Native.SetProcessDPIAware();
                 Application.EnableVisualStyles();
                 Application.Run(new App(margin, lockOnStart));
             }
