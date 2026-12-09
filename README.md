@@ -31,7 +31,7 @@ The script compiles the same C# source on the fly with Windows' built-in PowerSh
 ### Controls
 | Action | How |
 |---|---|
-| Lock / unlock | **Ctrl+Alt+L**, or double-click the tray icon |
+| Lock / unlock | **Ctrl+Shift+Alt+L**, or double-click the tray icon |
 | Quit | Right-click the tray icon → **Exit** |
 
 Tray icon: 🛡️ shield = locked, plain window = free.
@@ -53,7 +53,7 @@ If the cursor still escapes, raise the margin. If the box feels too small, lower
 
 ## Português
 
-Impede o rato do PC de sair do ecrã do Windows para o Horizon OS quando usas o Mixed Reality Link / Virtual Display no Quest 3/3S. Abre o `.exe` (ou o `QuestCursorLock.bat`), e o rato fica preso numa caixa 100 px mais pequena que o ecrã. **Ctrl+Alt+L** liga e desliga; para sair, clica com o botão direito no ícone da barra de tarefas → Exit.
+Impede o rato do PC de sair do ecrã do Windows para o Horizon OS quando usas o Mixed Reality Link / Virtual Display no Quest 3/3S. Abre o `.exe` (ou o `QuestCursorLock.bat`), e o rato fica preso numa caixa 100 px mais pequena que o ecrã. **Ctrl+Shift+Alt+L** liga e desliga; para sair, clica com o botão direito no ícone da barra de tarefas → Exit.
 
 ## License
 

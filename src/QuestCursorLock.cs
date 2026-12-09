@@ -43,7 +43,7 @@ namespace QuestCursorLock {
     public class App : ApplicationContext {
         const int WH_MOUSE_LL = 14;
         const int WM_MOUSEMOVE = 0x0200;
-        const uint MOD_ALT = 0x1, MOD_CONTROL = 0x2, MOD_NOREPEAT = 0x4000;
+        const uint MOD_ALT = 0x1, MOD_CONTROL = 0x2, MOD_SHIFT = 0x4, MOD_NOREPEAT = 0x4000;
         const uint VK_L = 0x4C;
 
         static Native.HookProc hookProc;   // kept alive so the GC doesn't collect it
@@ -73,7 +73,7 @@ namespace QuestCursorLock {
 
             hotkeyWindow = new HotkeyWindow();
             hotkeyWindow.Pressed += delegate { Toggle(); };
-            hotkeyOk = Native.RegisterHotKey(hotkeyWindow.Handle, 1, MOD_CONTROL | MOD_ALT | MOD_NOREPEAT, VK_L);
+            hotkeyOk = Native.RegisterHotKey(hotkeyWindow.Handle, 1, MOD_CONTROL | MOD_ALT | MOD_SHIFT | MOD_NOREPEAT, VK_L);
 
             toggleItem = new ToolStripMenuItem("Lock", null, delegate { Toggle(); });
             ContextMenuStrip menu = new ContextMenuStrip();
@@ -88,8 +88,8 @@ namespace QuestCursorLock {
 
             if (lockOnStart) Lock(); else Unlock();
 
-            string hk = hotkeyOk ? "Ctrl+Alt+L or double-click the tray icon to toggle."
-                                 : "Ctrl+Alt+L is taken by another app - use the tray icon to toggle.";
+            string hk = hotkeyOk ? "Ctrl+Shift+Alt+L or double-click the tray icon to toggle."
+                                 : "Ctrl+Shift+Alt+L is taken by another app - use the tray icon to toggle.";
             tray.ShowBalloonTip(3000, "Quest Cursor Lock", (locked ? "Cursor locked. " : "Cursor free. ") + hk, ToolTipIcon.Info);
         }
 
@@ -115,7 +115,7 @@ namespace QuestCursorLock {
         void UpdateUi() {
             tray.Icon = locked ? SystemIcons.Shield : SystemIcons.Application;
             tray.Text = locked ? "Quest Cursor Lock - LOCKED" : "Quest Cursor Lock - free";
-            toggleItem.Text = locked ? "Unlock (Ctrl+Alt+L)" : "Lock (Ctrl+Alt+L)";
+            toggleItem.Text = locked ? "Unlock (Ctrl+Shift+Alt+L)" : "Lock (Ctrl+Shift+Alt+L)";
         }
 
         static IntPtr HookCallback(int nCode, IntPtr wParam, IntPtr lParam) {
